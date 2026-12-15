@@ -49,6 +49,22 @@ RECONNECT_BACKOFF_CAP = 8  # D-05: fast-reconnect cap (seconds); keeps stacked r
 # Config lives under the same Clawdmeter dir as daemon.log.
 CONFIG_FILE = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "Clawdmeter" / "config"
 
+
+def _config_lines() -> list[str]:
+    """The config file's lines, or [] when it is absent or unreadable.
+
+    Read as UTF-8 explicitly. Path.read_text() with no encoding uses the
+    Windows ANSI code page — cp950 on a Traditional-Chinese install — and
+    config.example itself contains UTF-8 punctuation, so a copied config raised
+    UnicodeDecodeError out of every setting reader and took the whole poll down
+    with it. utf-8-sig also drops the BOM Notepad may write, which would
+    otherwise glue itself to the first key and make it unrecognisable.
+    """
+    try:
+        return CONFIG_FILE.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    except OSError:
+        return []
+
 API_URL = "https://api.anthropic.com/v1/messages"
 API_HEADERS_TEMPLATE = {
     "anthropic-version": "2023-06-01",
@@ -122,7 +138,7 @@ def read_chime_setting() -> str:
     """
     try:
         if CONFIG_FILE.exists():
-            for line in CONFIG_FILE.read_text().splitlines():
+            for line in _config_lines():
                 line = line.split("#", 1)[0].strip()
                 if "=" not in line:
                     continue
@@ -143,7 +159,7 @@ def read_clock_setting() -> str:
     """
     try:
         if CONFIG_FILE.exists():
-            for line in CONFIG_FILE.read_text().splitlines():
+            for line in _config_lines():
                 line = line.split("#", 1)[0].strip()
                 if "=" not in line:
                     continue
@@ -204,7 +220,7 @@ def read_stocks_setting() -> list[str]:
     """
     try:
         if CONFIG_FILE.exists():
-            for line in CONFIG_FILE.read_text().splitlines():
+            for line in _config_lines():
                 line = line.split("#", 1)[0].strip()
                 if "=" not in line:
                     continue
@@ -363,7 +379,7 @@ def read_weather_setting() -> str:
     """
     try:
         if CONFIG_FILE.exists():
-            for line in CONFIG_FILE.read_text().splitlines():
+            for line in _config_lines():
                 line = line.split("#", 1)[0].strip()
                 if "=" not in line:
                     continue
@@ -866,7 +882,7 @@ def read_renew_setting() -> RenewPolicy:
     enabled, after, cooldown = True, 3, 900.0
     try:
         if CONFIG_FILE.exists():
-            for line in CONFIG_FILE.read_text(encoding="utf-8").splitlines():
+            for line in _config_lines():
                 line = line.split("#", 1)[0].strip()
                 if "=" not in line:
                     continue

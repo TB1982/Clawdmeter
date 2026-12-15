@@ -174,6 +174,38 @@ powershell -ExecutionPolicy Bypass -File install-windows.ps1
 
 ---
 
+## 7.（選用）天氣、股票、時鐘、提示音
+
+這些設定**跟著電腦走，不跟著板子走**：Mac 的設定檔在 `~/.config/claude-usage-monitor/config`，
+Windows 的在 `%LOCALAPPDATA%\Clawdmeter\config`。換電腦後要在新電腦上重寫一份，不然全部都是關閉的。
+
+用記事本開（沒有這個檔案會問要不要新增，選「是」）：
+
+```powershell
+New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Clawdmeter" | Out-Null
+```
+
+```powershell
+notepad "$env:LOCALAPPDATA\Clawdmeter\config"
+```
+
+寫入需要的行，例如：
+
+```
+weather = 25.03,121.56
+stocks = 2330,0050
+clock = auto
+```
+
+- `weather` 是**經緯度**（緯度在前），不是地名。地名、打錯字都會被當成關閉。
+- `stocks` 只收台股代號數字，最多四個，用逗號分開。
+- 存檔時檔名要是 `config`，**不能變成 `config.txt`**。記事本另存新檔時「存檔類型」選「所有檔案」。
+- 改完不用重開，下一次輪詢（約一分鐘內）就會生效。
+
+天氣和股票**不在用量畫面上**：把板子轉 90 度才會出現，往一邊轉是天氣，往另一邊轉是股票。
+
+---
+
 ## 之後可能遇到的
 
 - **板子變成「No data」**：多半是太久沒用 Claude Code，登入過期了。**通常不用管它**：daemon
