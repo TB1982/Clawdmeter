@@ -176,8 +176,11 @@ powershell -ExecutionPolicy Bypass -File install-windows.ps1
 
 ## 之後可能遇到的
 
-- **板子變成「No data」**：多半是太久沒用 Claude Code，登入過期了。打開 `claude` 用一下就會自己續上。
-  （Windows 版 daemon 沒有 macOS 版的自動續期功能。）
+- **板子變成「No data」**：多半是太久沒用 Claude Code，登入過期了。**通常不用管它**：daemon
+  連續 3 次（約 3 分鐘）讀不到資料後，會自己在背景叫 Claude Code 續期，幾分鐘內就會恢復。
+  續期失敗的話最多每 15 分鐘再試一次；一直沒恢復就在 PowerShell 跑一次 `claude login`。
+  （續期有時會跑一個極小的 Claude Code 對話，用量數字會動一點點。不想要的話，在
+  `%LOCALAPPDATA%\Clawdmeter\config` 寫一行 `token_renew = off`。）
 - **帶回家給 Mac 用**：再做一次第 3 步清配對；Mac 那邊先在藍牙設定移除舊的 Clawdmeter，再重新配對。
 - **兩個帳號同時看**：Windows 版不支援，一次只看 `claude` 登入的那一個。
 - **移除自動啟動**：系統匣圖示右鍵取消「Start at login」，或：
