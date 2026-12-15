@@ -33,6 +33,10 @@ DEVICE_NAME = "Clawdmeter"
 SERVICE_UUID = "4c41555a-4465-7669-6365-000000000001"
 RX_CHAR_UUID = "4c41555a-4465-7669-6365-000000000002"
 REQ_CHAR_UUID = "4c41555a-4465-7669-6365-000000000004"
+# Standard BLE Battery Level (Battery Service 0x180F). The firmware already
+# publishes it through NimBLEHIDDevice for the OS's own battery readout, so the
+# daemon can read it with no firmware change.
+BATTERY_LEVEL_UUID = "00002a19-0000-1000-8000-00805f9b34fb"
 
 POLL_INTERVAL = 60
 TICK = 5
@@ -704,10 +708,56 @@ async def acquire_target():
     return BLEDevice(address, DEVICE_NAME, None)
 
 
+# ---------------------------------------------------------------------------
+# Battery log — how long does one charge last?
+#
+# One CSV row per poll (time, percent) in %LOCALAPPDATA%\Clawdmeter\battery.csv,
+# so a full discharge can be read back as a curve: unplug at 100 %, and the
+# last row before the board drops off is the runtime. daemon.log gets a line
+# only when the number changes, so it stays readable. The CSV rolls to
+# battery.csv.old past ~1 MB (about a month of rows).
+#
+# The percentage is the AXP2101 fuel gauge's, as the board itself shows it. A
+# board with no battery never updates the characteristic, which then reads a
+# constant 100.
+
+BATTERY_CSV_MAX_BYTES = 1_000_000
+
+
+def _battery_csv_path() -> Path:
+    base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    return base / "Clawdmeter" / "battery.csv"
+
+
+def record_battery(pct: int, now: datetime.datetime | None = None) -> None:
+    """Append one (local time, percent) row to battery.csv. Never raises.
+
+    Windows-only, like daemon.log: on the Linux dev box / CI the daemon runs
+    only under unit tests, which must not leave stray files in the home dir.
+    """
+    if sys.platform != "win32":
+        return
+    now = now or datetime.datetime.now()
+    path = _battery_csv_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists() and path.stat().st_size > BATTERY_CSV_MAX_BYTES:
+            path.replace(path.with_name(path.name + ".old"))
+        new = not path.exists()
+        with path.open("a", encoding="utf-8", newline="") as f:
+            if new:
+                f.write("time,battery_pct\n")
+            f.write(f"{now.strftime('%Y-%m-%d %H:%M:%S')},{pct}\n")
+    except OSError as e:
+        log(f"Battery log write failed: {e}")
+
+
 class Session:
     def __init__(self, client: BleakClient) -> None:
         self.client = client
         self.refresh_requested = asyncio.Event()
+        self.battery_readable = True   # cleared after the first failed read
+        self.last_battery: int | None = None
 
     def _on_refresh(self, _char, _data: bytearray) -> None:
         log("Refresh requested by device")
@@ -724,6 +774,27 @@ class Session:
             await self.client.start_notify(REQ_CHAR_UUID, self._on_refresh)
         except (BleakError, ValueError, OSError) as e:
             log(f"Refresh subscription unavailable: {e}")
+
+    async def log_battery(self) -> int | None:
+        """Read the board's battery percentage and record it. Returns it, or
+        None. A failed read is logged once and not retried on this link — the
+        log is a diagnostic and must never get in the way of the usage poll."""
+        if not self.battery_readable:
+            return None
+        try:
+            raw = await self.client.read_gatt_char(BATTERY_LEVEL_UUID)
+        except (BleakError, OSError, ValueError, AssertionError) as e:
+            self.battery_readable = False
+            log(f"Battery level unavailable on this link: {e}")
+            return None
+        if not raw:
+            return None
+        pct = int(raw[0])
+        record_battery(pct)
+        if pct != self.last_battery:
+            log(f"Battery: {pct}%")
+            self.last_battery = pct
+        return pct
 
     async def write_payload(self, payload: dict) -> bool:
         data = json.dumps(payload, separators=(",", ":")).encode()
@@ -1118,6 +1189,7 @@ async def connect_and_run(device, stop_event: asyncio.Event, tray_state=None) ->
             elapsed = now - last_poll
             if session.refresh_requested.is_set() or elapsed >= POLL_INTERVAL:
                 session.refresh_requested.clear()
+                await session.log_battery()
                 # Pure free-ride: read whatever access token Claude Code currently
                 # holds and NEVER refresh it ourselves. Claude Code (the token's owner)
                 # does all refreshing; refreshing here would race its rotation and feed

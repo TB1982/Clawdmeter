@@ -206,6 +206,31 @@ clock = auto
 
 ---
 
+## 8.（選用）量續航：電量記錄
+
+daemon 每分鐘會讀一次板子的電量，寫進 `%LOCALAPPDATA%\Clawdmeter\battery.csv`
+（每行一筆：時間、百分比）。不用設定，也不用重燒韌體。
+
+量一次完整續航：
+
+1. 充到 100%，拔掉 USB，記下時間。
+2. 照常使用，直到板子沒電關機。
+3. 打開 `battery.csv`（Excel 可以直接開），最後一行的時間減掉第一行，就是一次充電的續航。
+
+看最後幾筆：
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\Clawdmeter\battery.csv" -Tail 5
+```
+
+- 電量有變化時，`daemon.log` 也會多一行 `Battery: 87%`。
+- 如果 `daemon.log` 出現 `Battery level unavailable on this link`，表示 Windows 不讓 daemon 讀電量。
+  這時「設定 → 藍牙與裝置」裡 Clawdmeter 旁邊通常仍會顯示電量，只是沒辦法自動記錄。
+- 沒有接電池的板子會一直顯示 100。
+- 電腦睡眠或藍牙斷線的那段時間不會有紀錄，所以量續航時讓電腦保持開機。
+
+---
+
 ## 之後可能遇到的
 
 - **板子變成「No data」**：多半是太久沒用 Claude Code，登入過期了。**通常不用管它**：daemon
