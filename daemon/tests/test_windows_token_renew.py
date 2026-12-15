@@ -222,3 +222,29 @@ def test_poll_signals_no_data_when_the_nudge_fails(tmp_path):
     writes = _run_one_poll(renewer, seen)
     assert seen == ["OLD"]
     assert {"ok": False} in writes        # → "No data", as before
+
+
+# --- config encoding (shared by every setting reader) -----------------------
+
+def test_config_is_read_as_utf8_whatever_the_ansi_code_page(tmp_path):
+    """On a Traditional-Chinese Windows the ANSI code page is cp950, which can't
+    decode the UTF-8 punctuation in config.example. A copied config used to
+    raise UnicodeDecodeError out of every setting reader."""
+    cfg = tmp_path / "config"
+    cfg.write_bytes("# 天氣 — 台北\nweather = 25.03,121.56\nstocks = 2330\n".encode("utf-8"))
+    real_read_text = mod.Path.read_text
+
+    def ansi_default(self, encoding=None, errors=None):
+        return real_read_text(self, encoding=encoding or "cp950", errors=errors)
+
+    with patch.object(mod, "CONFIG_FILE", cfg), \
+         patch.object(mod.Path, "read_text", ansi_default):
+        assert mod.read_weather_setting() == "25.03,121.56"
+        assert mod.read_stocks_setting() == ["2330"]
+
+
+def test_config_with_a_notepad_bom_still_reads_its_first_key(tmp_path):
+    cfg = tmp_path / "config"
+    cfg.write_bytes("weather = 25.03,121.56\n".encode("utf-8-sig"))
+    with patch.object(mod, "CONFIG_FILE", cfg):
+        assert mod.read_weather_setting() == "25.03,121.56"
