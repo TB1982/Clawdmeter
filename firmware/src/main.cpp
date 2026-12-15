@@ -12,6 +12,7 @@
 #include "idle.h"
 #include "idle_cfg.h"
 #include "brightness.h"
+#include "orientation_view.h"
 
 #include "hal/board_caps.h"
 #include "hal/display_hal.h"
@@ -426,55 +427,58 @@ void loop() {
         // face-down as "no change", so laying the device flat holds the view
         // instead of flipping it.
         if (board_caps().has_rotation) {
-            const uint8_t home = board_caps().home_quadrant;
-            // A quarter turn either way from home, which is NOT quadrants 1 and
-            // 3: quadrant 0 is wherever the accelerometer calls level, and how
-            // the panel sits in its shell decides how that lines up with the way
-            // the board stands on a desk. On the 2.16 home is 3, so the pair
-            // here is 0 and 2 — the first cut hardcoded 1 and 3 and every
-            // reading on real hardware came out exactly inverted.
-            // The two quarter turns now mean different things: one shows the
-            // weather, the other the quotes. Which physical direction is which
-            // depends on how the panel sits in its shell, so if they come out
-            // swapped in the hand it is these two lines that swap — nothing
-            // else in here knows or cares.
-            auto turned_view = [home](uint8_t q) -> screen_t {
-                if (q == (uint8_t)((home + 1) % 4)) return SCREEN_WEATHER;
-                if (q == (uint8_t)((home + 3) % 4)) return SCREEN_STOCKS;
-                return SCREEN_COUNT;                 // home, or upside down
+            // Where "home" is can depend on the cable. On the 2.16 the USB port
+            // sits on a side edge, so the only way it stands on a desk while
+            // charging is a quarter turn from its battery stance — which is
+            // exactly the gesture for a turned view. Without this it sat on the
+            // weather screen for as long as it was plugged in. So while VBUS is
+            // present, the board's usb_home_quadrant is home, and the two turned
+            // views are a quarter turn either way from *that*.
+            // The decision itself lives in orientation_view.h, host-tested.
+            const BoardCaps& caps = board_caps();
+            const uint8_t home = orientation_home(caps.home_quadrant, caps.has_usb_home,
+                                                  caps.usb_home_quadrant,
+                                                  power_hal_is_vbus_in());
+            // Quadrant 0 is wherever the accelerometer calls level, not the way
+            // the board stands: on the 2.16 home is 3, so the turned pair is 0
+            // and 2 — the first cut hardcoded 1 and 3 and every reading on real
+            // hardware came out exactly inverted.
+            auto to_screen = [](TurnedView v) -> screen_t {
+                switch (v) {
+                    case TURNED_WEATHER: return SCREEN_WEATHER;
+                    case TURNED_STOCKS:  return SCREEN_STOCKS;
+                    default:             return SCREEN_COUNT;   // home / upside down
+                }
             };
-            auto sideways = [&](uint8_t q) { return turned_view(q) != SCREEN_COUNT; };
-            static uint8_t   last_quadrant = home;
-            static screen_t  before_turn   = SCREEN_USAGE;
-            uint8_t q = imu_hal_rotation_quadrant();
-            if (q != last_quadrant) {
-                bool was_sideways = sideways(last_quadrant);
-                bool is_sideways  = sideways(q);
+            static OrientationTracker tracker;
+            static screen_t           before_turn = SCREEN_USAGE;
+            TurnedView was = TURNED_NONE;
+            const TurnedView now = orientation_view(imu_hal_rotation_quadrant(), home);
+            if (tracker.update(now, &was)) {
                 // The UI needs this whether or not the screen changes below:
                 // it decides where a tap on the splash returns to, and a tap
                 // can happen at any angle at any time.
-                ui_set_turned_view(turned_view(q));
-                if (is_sideways && was_sideways) {
-                    // Straight from one side to the other without settling at
-                    // home in between. The view has to follow, or turning the
-                    // long way round would leave the first one on screen.
-                    ui_show_screen(turned_view(q));
-                } else if (is_sideways) {
-                    // Never remember a turned view as the thing to go back to.
-                    // If one is already showing when the device is turned —
-                    // which the serial commands can do, and which any future
-                    // way of reaching them could too — then remembering it
-                    // makes the return a no-op, and the device is stuck at
-                    // every angle with no way home. The gesture has to stay
-                    // reversible whatever put the view there.
-                    screen_t cur = ui_get_current_screen();
-                    before_turn = (cur == SCREEN_WEATHER || cur == SCREEN_STOCKS)
-                                ? SCREEN_USAGE : cur;
-                    ui_show_screen(turned_view(q));
-                } else if (was_sideways) {
+                ui_set_turned_view(to_screen(now));
+                if (now != TURNED_NONE) {
+                    if (was == TURNED_NONE) {
+                        // Never remember a turned view as the thing to go back
+                        // to. If one is already showing when the device is
+                        // turned — which the serial commands can do, and which
+                        // any future way of reaching them could too — then
+                        // remembering it makes the return a no-op, and the
+                        // device is stuck at every angle with no way home. The
+                        // gesture has to stay reversible whatever put the view
+                        // there.
+                        screen_t cur = ui_get_current_screen();
+                        before_turn = (cur == SCREEN_WEATHER || cur == SCREEN_STOCKS)
+                                    ? SCREEN_USAGE : cur;
+                    }
+                    // From home, or straight from one side to the other without
+                    // settling at home in between — the view follows either way.
+                    ui_show_screen(to_screen(now));
+                } else {
                     ui_show_screen(before_turn);
                 }
-                last_quadrant = q;
             }
         }
 

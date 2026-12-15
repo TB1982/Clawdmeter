@@ -231,6 +231,38 @@ Get-Content "$env:LOCALAPPDATA\Clawdmeter\battery.csv" -Tail 5
 
 ---
 
+## 9.（需要時）在 Windows 燒錄韌體
+
+daemon 的更新（第 5 步）不會動到板子。**只有改到板子本身的行為時**（例如充電時的站姿），才需要燒錄韌體。
+燒錄只換程式，**藍牙配對、亮度設定都會保留**，不用重新配對。
+
+1. 先照「更新 daemon」把最新版下載到 `%USERPROFILE%\Clawdmeter`。
+2. 安裝 PlatformIO（只要第一次）：
+
+   ```powershell
+   python -m pip install platformio
+   ```
+
+3. 用 USB 線把板子接到電腦，然後燒錄：
+
+   ```powershell
+   cd $env:USERPROFILE\Clawdmeter\firmware
+   ```
+
+   ```powershell
+   python -m platformio run -e waveshare_amoled_216 -t upload
+   ```
+
+   **第一次會跑很久**（10–20 分鐘），它要下載編譯工具，大約 1 GB。之後每次只要一兩分鐘。
+   看到 `[SUCCESS]` 就完成了，板子會自己重新開機。
+
+- 用 `python -m platformio` 而不是 `pio`，是為了不用再處理一次 PATH。
+- 出現 `could not open port` 或找不到裝置：換一條 USB 線（有些線只能充電不能傳資料），或換一個 USB 孔。
+- 出現 `This chip is ESP32-C6, not ESP32-S3`：選錯板子型號了，不是你的 2.16。
+- 公司網路擋住下載（錯誤提到 connection / SSL）：要請 IT 開放 PlatformIO 和 GitHub。
+
+---
+
 ## 之後可能遇到的
 
 - **板子變成「No data」**：多半是太久沒用 Claude Code，登入過期了。**通常不用管它**：daemon

@@ -36,6 +36,15 @@ struct BoardCaps {
     //
     // Meaningless on boards with has_rotation == false; they report 0 forever.
     uint8_t home_quadrant;
+
+    // Home while a USB cable is in, when that differs from home_quadrant. On a
+    // board whose USB port is on a side edge it cannot stand in its battery
+    // stance with the cable in, so on a desk it stands a quarter turn round —
+    // and without this field that is read as the turn-to-see-weather gesture
+    // for as long as it charges. Only read when has_rotation and has_usb_home
+    // are both true; has_usb_home defaults to false when a board leaves it out.
+    bool    has_usb_home;
+    uint8_t usb_home_quadrant;
     bool    has_battery;     // AXP2101 battery measurement is meaningful
     bool    has_imu;         // QMI8658 (or compatible) is populated
 };
