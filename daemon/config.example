@@ -18,7 +18,7 @@
 # config_dirs = ~/.claude, ~/.claude-work
 
 # What to do when the OAuth token expires while you're not using Claude Code
-# (macOS daemon only, for now). The daemon never refreshes a token itself — but
+# (macOS and Windows daemons; not the Linux shell daemon yet). The daemon never refreshes a token itself — but
 # after a few 401s in a row it can run a Claude Code command and let Claude Code
 # do its own refresh, the same thing that happens when you open a session. If
 # the stored token changes, the poll retries immediately; if it doesn't, the

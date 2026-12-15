@@ -1,0 +1,190 @@
+# 在新的 Windows 電腦上設定 Clawdmeter
+
+把 Clawdmeter 搬到另一台 Windows 電腦（例如辦公室）、或改用另一個 Claude 帳號時的完整流程。
+2026-12-15 在一台全新的 Windows 11 上實際走過一遍，下面的「卡住時」都是當天真的遇到的狀況。
+
+英文版的完整參考在 [`daemon/README-windows.md`](../daemon/README-windows.md)；這份是照順序做的清單。
+
+---
+
+## 先知道的兩件事
+
+- **板子本身不存帳號。** 它只顯示 daemon 透過藍牙傳過去的數字；daemon 讀的是這台電腦上
+  **Claude Code 命令列工具**的登入。所以「換帳號」= 換這台電腦上 Claude Code 的登入，
+  板子和韌體都不用動。
+- **Claude app 的登入不算數。** 在 Claude app / claude.ai 登入了，不代表這台電腦上有
+  Claude Code 的登入檔。daemon 只讀 `%USERPROFILE%\.claude\.credentials.json`。
+- **板子一次只認一台電腦。** 韌體把板子鎖給第一台配對的電腦，換電腦前要先清掉舊配對（第 3 步）。
+
+---
+
+## 1. 安裝 Claude Code 並登入
+
+先看這台電腦是不是已經有登入檔：
+
+```powershell
+Test-Path "$env:USERPROFILE\.claude\.credentials.json"
+```
+
+`True` 的話，打開 `claude` 輸入 `/status` 看帳號對不對，對就跳到第 2 步。
+`False`（或 `claude` 指令根本不存在）的話，安裝：
+
+```powershell
+irm https://claude.ai/install.ps1 | iex
+```
+
+裝好後**開一個新的 PowerShell 視窗**，啟動：
+
+```powershell
+claude
+```
+
+> **卡住時：裝好了還是說「無法辨識 'claude'」。** 安裝程式把 `claude.exe` 放在
+> `%USERPROFILE%\.local\bin`，但不一定會加進 PATH。先用完整路徑啟動：
+>
+> ```powershell
+> & "$env:USERPROFILE\.local\bin\claude.exe"
+> ```
+>
+> 它會直接進設定畫面，先把登入做完（下一段），之後再回來補 PATH。
+
+第一次啟動會引導設定：
+
+1. 主題：Enter（Auto 就好）。
+2. 登入方式：選 **Claude account with subscription**（Pro / Max），**不要**選 Console 或 API key。
+3. 瀏覽器跳出來 → 確認右上角是你要用的帳號 → 授權。
+4. 回到終端機，其他問題照預設 Enter。
+5. 輸入 `/status` 確認：**Login method** 是 `Claude Pro account`（或 Max），**Email** 是對的帳號。
+6. `Esc` 關掉，`/exit` 離開。
+
+`/status` 底下如果有黃字 *Native installation exists but ...\.local\bin is not in your PATH*，
+就是上面那個 PATH 問題。補上（執行後沒有輸出是正常的）：
+
+```powershell
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path","User") + ";$env:USERPROFILE\.local\bin", "User")
+```
+
+關掉所有 PowerShell 視窗，開新的，確認：
+
+```powershell
+claude --version
+```
+
+```powershell
+Test-Path "$env:USERPROFILE\.claude\.credentials.json"
+```
+
+有版本號、而且是 `True`，就完成了。
+
+> **公司電腦擋腳本**（錯誤訊息提到 execution policy）：
+>
+> ```powershell
+> Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+> ```
+>
+> 連不上 claude.ai（提到連線 / proxy / SSL）的話，要請 IT 開放。
+
+---
+
+## 2. 安裝 Python 3.11 以上
+
+```powershell
+python --version
+```
+
+沒有、或版本太舊、或跳出 Microsoft Store：
+
+```powershell
+winget install Python.Python.3.12
+```
+
+（沒有 winget 就到 python.org 下載，安裝時**勾選「Add python.exe to PATH」**。）
+裝完**開新視窗**再確認一次版本。
+
+---
+
+## 3. 清掉板子的舊配對
+
+三顆白色按鈕的板子（AMOLED-2.16），**PWR 是中間那一顆**。
+
+先輕按一下確認是它：動畫畫面會換下一個動畫，用量畫面會變亮度。
+
+然後：**按住中間那顆，心裡數 1、2、3、4，放開。**
+
+| 放開的時間 | 結果 |
+|---|---|
+| 不到 3 秒 | 只是一般短按，沒清掉，再來一次 |
+| 3–6 秒 | ✅ 清掉所有配對，開始等新電腦 |
+| 超過 6 秒 | 這次不算；一直按下去可能會關機（再按一下開機就好，什麼都不會壞） |
+
+---
+
+## 4. 在 Windows 配對
+
+**設定 → 藍牙與裝置 → 新增裝置 → 藍牙** → 選 **Clawdmeter**。
+
+這步一定要做：配對後板子的實體按鍵（Space / Shift+Tab）才能當鍵盤用，daemon 也是走這條已配對的連線。
+
+---
+
+## 5. 下載 Clawdmeter 並安裝 daemon
+
+沒有 git 也沒關係，直接抓 ZIP：
+
+```powershell
+cd $env:USERPROFILE
+```
+
+```powershell
+irm https://github.com/TB1982/Clawdmeter/archive/refs/heads/nova.zip -OutFile Clawdmeter.zip
+```
+
+```powershell
+Expand-Archive Clawdmeter.zip -DestinationPath .
+```
+
+```powershell
+Rename-Item Clawdmeter-nova Clawdmeter
+```
+
+> 資料夾會在 `%USERPROFILE%\Clawdmeter`。開機自動啟動記的是這個路徑，**之後不要搬動或刪除它。**
+
+執行安裝：
+
+```powershell
+cd $env:USERPROFILE\Clawdmeter
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install-windows.ps1
+```
+
+最後一行是 `=== Install complete ===` 就成功了。中間那行
+`A new release of pip is available` 只是 pip 自己的版本提醒，**不用理它**。
+
+安裝程式會：建 Python 虛擬環境、裝套件、登記成登入時自動啟動、把系統匣圖示跑起來。
+
+---
+
+## 6. 確認
+
+等一分鐘左右。板子在動畫畫面的話，**輕觸螢幕**切到用量畫面，應該會看到 5 小時 / 7 天的百分比。
+
+沒出現的話，看右下角系統匣（可能要點 `^` 展開）的 Clawdmeter 圖示，按右鍵看狀態。
+
+---
+
+## 之後可能遇到的
+
+- **板子變成「No data」**：多半是太久沒用 Claude Code，登入過期了。**通常不用管它**：daemon
+  連續 3 次（約 3 分鐘）讀不到資料後，會自己在背景叫 Claude Code 續期，幾分鐘內就會恢復。
+  續期失敗的話最多每 15 分鐘再試一次；一直沒恢復就在 PowerShell 跑一次 `claude login`。
+  （續期有時會跑一個極小的 Claude Code 對話，用量數字會動一點點。不想要的話，在
+  `%LOCALAPPDATA%\Clawdmeter\config` 寫一行 `token_renew = off`。）
+- **帶回家給 Mac 用**：再做一次第 3 步清配對；Mac 那邊先在藍牙設定移除舊的 Clawdmeter，再重新配對。
+- **兩個帳號同時看**：Windows 版不支援，一次只看 `claude` 登入的那一個。
+- **移除自動啟動**：系統匣圖示右鍵取消「Start at login」，或：
+
+  ```powershell
+  reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v Clawdmeter /f
+  ```
