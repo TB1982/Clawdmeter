@@ -189,6 +189,8 @@ View logs: `journalctl --user -u claude-usage-daemon -f`
 
 Runs natively on Windows — no WSL required. A system-tray app polls your usage and pushes it over BLE, and starts automatically at login.
 
+中文的逐步清單（含換電腦、換帳號、清配對）：[`docs/windows-setup-zh.md`](docs/windows-setup-zh.md)。
+
 ### Prerequisites
 
 - **Native Windows** (not WSL).
