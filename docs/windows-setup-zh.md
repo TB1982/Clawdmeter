@@ -164,6 +164,42 @@ powershell -ExecutionPolicy Bypass -File install-windows.ps1
 
 安裝程式會：建 Python 虛擬環境、裝套件、登記成登入時自動啟動、把系統匣圖示跑起來。
 
+### 之後要更新 daemon
+
+更新不是重新安裝：下載新版、**覆蓋**舊檔案，再跑一次安裝程式。Python 環境、設定檔、配對都會保留，大約一分鐘。
+**不要先刪掉舊資料夾。**
+
+1. 右下角系統匣的 Clawdmeter 圖示按右鍵 → **Quit**。
+2. 下載並覆蓋：
+
+   ```powershell
+   cd $env:USERPROFILE
+   ```
+
+   ```powershell
+   irm https://github.com/TB1982/Clawdmeter/archive/refs/heads/nova.zip -OutFile Clawdmeter.zip
+   ```
+
+   ```powershell
+   Expand-Archive Clawdmeter.zip -DestinationPath . -Force
+   ```
+
+   ```powershell
+   Copy-Item .\Clawdmeter-nova\* .\Clawdmeter -Recurse -Force
+   ```
+
+3. 再跑一次安裝程式（它會跳過已經建好的 Python 環境）：
+
+   ```powershell
+   cd $env:USERPROFILE\Clawdmeter
+   ```
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File install-windows.ps1
+   ```
+
+看到 `=== Install complete ===` 就完成了。
+
 ---
 
 ## 6. 確認
